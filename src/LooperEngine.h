@@ -8,6 +8,9 @@
 class LooperEngine : public AudioSource
 {
 public:
+    // Sample rate of the audio stored on the RC-505.
+    static constexpr double TrackSampleRate = 44100.0;
+
     class Track : public AudioSource
     {
     public:
@@ -18,6 +21,7 @@ public:
         void setPlaying(bool playing);
         bool isPlaying() const { return _play; }
         double playPosition() const;
+        double timeRatio() const;
 
         // AudioSource
         virtual void prepareToPlay(int samplesPerBlockExpected, double sampleRate) override;
