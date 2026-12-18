@@ -28,9 +28,7 @@ void LooperEngine::Track::setPlaying(bool playing)
     _stretcher.reset();
     if (_track && _track->audioBuffer().getNumSamples() > 0)
     {
-        // ratio > 1 slower / ratio < 1 faster
-        double recordTempo = _track->trackSettings()->recTmp->value() / 10.0;
-        double ratio = recordTempo / _looperEngine.globalTempo();
+        double ratio = timeRatio();
         _inputSampleIndex = int(std::floor(_looperEngine._sampleIndex / ratio)) % _track->audioBuffer().getNumSamples();
         _play = playing;
     }
@@ -39,6 +37,17 @@ void LooperEngine::Track::setPlaying(bool playing)
         _inputSampleIndex = 0;
         _play = false;
     }
+}
+
+double LooperEngine::Track::timeRatio() const
+{
+    // ratio > 1 slower / ratio < 1 faster
+    // Tracks are stored at the RC-505's sample rate. When the audio device runs at a
+    // different rate (e.g. 48 kHz), stretch by the rate ratio as well, so that a second
+    // of audio still lasts a second.
+    double recordTempo = _track->trackSettings()->recTmp->value() / 10.0;
+    double tempoRatio = recordTempo / _looperEngine.globalTempo();
+    return tempoRatio * (_looperEngine._sampleRate / TrackSampleRate);
 }
 
 double LooperEngine::Track::playPosition() const
@@ -69,9 +78,10 @@ void LooperEngine::Track::getNextAudioBlock(const AudioSourceChannelInfo& buffer
         return;
     }
 
-    double recordTempo = _track->trackSettings()->recTmp->value() / 10.0;
-    double ratio = recordTempo / _looperEngine.globalTempo();
-    _stretcher.setTimeRatio(ratio);
+    _stretcher.setTimeRatio(timeRatio());
+    // Stretching keeps frequencies per sample, which would sound higher on a faster
+    // device; scale the pitch back so the track plays at its recorded pitch.
+    _stretcher.setPitchScale(TrackSampleRate / _looperEngine._sampleRate);
 
     int outputSampleIndex = bufferToFill.startSample;
     int outputSamplesLeft = bufferToFill.numSamples;
@@ -125,7 +135,8 @@ void LooperEngine::Track::getNextAudioBlock(const AudioSourceChannelInfo& buffer
 }
 
 LooperEngine::LooperEngine()
-    : _sampleIndex(0)
+    : _sampleRate(TrackSampleRate)
+    , _sampleIndex(0)
     , _patch(nullptr)
 {
     for (int i = 0; i < RC505::Patch::NumTracks; ++i)
